@@ -74,7 +74,8 @@ export async function repurposeContent(input: RepurposeInput): Promise<Repurpose
   const { content, platforms, tone } = input
 
   // Duplicate platforms would repeat the same instruction in the prompt.
-  const platformInstructions = Array.from(new Set(platforms)).map(p => {
+  const requested = new Set(platforms)
+  const platformInstructions = Array.from(requested).map(p => {
     switch (p) {
       case 'twitter':
         return 'Create a Twitter thread (5-10 tweets, each under 280 chars)'
@@ -90,6 +91,17 @@ export async function repurposeContent(input: RepurposeInput): Promise<Repurpose
         return ''
     }
   }).join('\n')
+
+  // The template used to list every platform, so the model wrote (and the API
+  // returned) posts nobody asked for, paying output tokens for them.
+  const jsonTemplate = [
+    requested.has('twitter') && '  "twitter_thread": ["tweet 1", "tweet 2", ...]',
+    requested.has('linkedin') && '  "linkedin": "linkedin post content"',
+    requested.has('instagram') && '  "instagram": "instagram caption with #hashtags"',
+    requested.has('facebook') && '  "facebook": "facebook post content"',
+    requested.has('summary') && '  "summary": "2-3 sentence summary"',
+    '  "quotes": ["quote 1", "quote 2"]',
+  ].filter(Boolean).join(',\n')
 
   const prompt = `${SYSTEM_PROMPT}
 
@@ -107,12 +119,7 @@ Also extract 2-3 memorable quotes from the content.
 
 Respond ONLY with valid JSON in this exact format (no markdown, no code blocks):
 {
-  "twitter_thread": ["tweet 1", "tweet 2", ...],
-  "linkedin": "linkedin post content",
-  "instagram": "instagram caption with #hashtags",
-  "facebook": "facebook post content",
-  "summary": "2-3 sentence summary",
-  "quotes": ["quote 1", "quote 2"]
+${jsonTemplate}
 }`
 
   const result = await model.generateContent(prompt)
@@ -126,12 +133,13 @@ Respond ONLY with valid JSON in this exact format (no markdown, no code blocks):
   const str = (v: unknown) => (typeof v === 'string' ? v : '')
   const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : typeof v === 'string' && v ? [v] : [])
 
+  // Unrequested platforms stay empty even if the model volunteers them.
   const output: RepurposeOutput = {
-    twitter_thread: strs(parsed.twitter_thread),
-    linkedin: str(parsed.linkedin),
-    instagram: str(parsed.instagram),
-    ...(platforms.includes('facebook') && { facebook: str(parsed.facebook) }),
-    summary: str(parsed.summary),
+    twitter_thread: requested.has('twitter') ? strs(parsed.twitter_thread) : [],
+    linkedin: requested.has('linkedin') ? str(parsed.linkedin) : '',
+    instagram: requested.has('instagram') ? str(parsed.instagram) : '',
+    ...(requested.has('facebook') && { facebook: str(parsed.facebook) }),
+    summary: requested.has('summary') ? str(parsed.summary) : '',
     quotes: strs(parsed.quotes),
   }
 
