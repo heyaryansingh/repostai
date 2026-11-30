@@ -63,7 +63,9 @@ export function calculateEngagementDecay(
   initialEngagementRate: number,
   currentEngagementRate: number,
 ): number {
-  if (initialEngagementRate <= 0) {
+  // Unknown/invalid rates carry no decay signal; NaN would otherwise propagate
+  // into the score and misclassify the post as an archive candidate.
+  if (!Number.isFinite(initialEngagementRate) || !Number.isFinite(currentEngagementRate) || initialEngagementRate <= 0) {
     return 0;
   }
 
@@ -99,6 +101,9 @@ function recommendationForStatus(status: FreshnessStatus, ageInDays: number): st
  * engagement decay into a single 0-100 freshness score.
  */
 export function assessContentFreshness(input: ContentAgeInput): ContentFreshnessResult {
+  if (!(input.publishedAt instanceof Date) || Number.isNaN(input.publishedAt.getTime())) {
+    throw new RangeError(`Invalid publishedAt for post ${input.postId}`);
+  }
   const now = new Date();
   const ageInMs = now.getTime() - input.publishedAt.getTime();
   const ageInDays = Math.max(ageInMs / (1000 * 60 * 60 * 24), 0);
