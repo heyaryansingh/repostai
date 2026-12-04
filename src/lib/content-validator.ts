@@ -73,7 +73,7 @@ export function validateInputContent(content: string): ValidationResult {
   }
 
   // Check for common issues
-  if (content.split(/\s+/).length < 20) {
+  if (content.trim().split(/\s+/).length < 20) {
     errors.push("Content must contain at least 20 words");
   }
 
