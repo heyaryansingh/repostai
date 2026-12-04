@@ -145,7 +145,7 @@ function extractKeywords(content: string): string[] {
   );
 
   // Count frequency
-  const frequency: Record<string, number> = {};
+  const frequency: Record<string, number> = Object.create(null); // no inherited keys like "constructor"
   for (const word of words) {
     frequency[word] = (frequency[word] || 0) + 1;
   }
