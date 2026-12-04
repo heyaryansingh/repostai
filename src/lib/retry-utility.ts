@@ -52,7 +52,12 @@ export async function retryWithBackoff<T>(
   fn: () => Promise<T>,
   options: RetryOptions = {}
 ): Promise<T> {
-  const opts = { ...DEFAULT_OPTIONS, ...options };
+  // Explicit `undefined` values must not clobber defaults (maxRetries: undefined
+  // would skip the loop entirely and throw undefined without calling fn)
+  const opts = { ...DEFAULT_OPTIONS };
+  for (const [k, v] of Object.entries(options)) {
+    if (v !== undefined) (opts as Record<string, unknown>)[k] = v;
+  }
   let lastError: unknown;
 
   for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
