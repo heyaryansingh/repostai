@@ -235,7 +235,9 @@ export class ContentROICalculator {
     );
 
     const estimatedRevenue = totalPlannedCost * avgRevenueRatio;
-    const estimatedROI = ((estimatedRevenue - totalPlannedCost) / totalPlannedCost) * 100;
+    // A zero planned cost has no ROI; dividing produced NaN (or Infinity).
+    const estimatedROI =
+      totalPlannedCost > 0 ? ((estimatedRevenue - totalPlannedCost) / totalPlannedCost) * 100 : 0;
 
     // 95% confidence interval (±1.96 std dev)
     const marginOfError = 1.96 * stdDevRatio * totalPlannedCost;
