@@ -206,7 +206,9 @@ export function smartTruncate(
 
   if (preserveElements.hashtags) {
     for (const tag of preserveElements.hashtags) {
-      workingText = workingText.replace(tag, "").trim();
+      // Whole-tag match: a plain string replace of "#ai" also clips "#aiml".
+      const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      workingText = workingText.replace(new RegExp(`${escaped}(?!\\w)`, "g"), "").trim();
     }
   }
 
