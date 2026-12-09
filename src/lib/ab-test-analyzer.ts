@@ -275,9 +275,13 @@ export function analyzeResults(test: ABTest, metrics: VariantMetrics[]): TestRes
     };
   });
 
-  // Check if minimum sample size reached
-  const totalSample = variantStats.reduce((sum, v) => sum + v.sampleSize, 0);
-  const sampleSizeReached = totalSample >= minSampleSize * test.variants.length;
+  // Every variant must reach the minimum on its own: a pooled total let one
+  // traffic-heavy arm "complete" the test while another had a handful of views.
+  const missingVariants = Math.max(0, test.variants.length - variantStats.length);
+  const shortfall =
+    variantStats.reduce((sum, v) => sum + Math.max(0, minSampleSize - v.sampleSize), 0) +
+    missingVariants * minSampleSize;
+  const sampleSizeReached = shortfall === 0;
 
   // Find best performing variant
   const sortedVariants = [...variantStats].sort((a, b) => b.metric - a.metric);
@@ -297,14 +301,17 @@ export function analyzeResults(test: ABTest, metrics: VariantMetrics[]): TestRes
   ) {
     const zScore = calculateZScore(best.metric, control.metric, best.sampleSize, control.sampleSize);
     pValue = zToPValue(zScore);
-    isSignificant = pValue < (1 - confidenceLevel);
+    // Picking the best of k-1 challengers is k-1 comparisons; Bonferroni-correct
+    // alpha so a 5-arm test doesn't declare winners ~4x as often as promised.
+    const comparisons = Math.max(1, variantStats.length - 1);
+    isSignificant = pValue < (1 - confidenceLevel) / comparisons;
     improvement = control.metric > 0 ? ((best.metric - control.metric) / control.metric) * 100 : 0;
   }
 
   // Generate recommendation
   let recommendation: string;
   if (!sampleSizeReached) {
-    recommendation = `Continue test. Need ${minSampleSize * test.variants.length - totalSample} more impressions for reliable results.`;
+    recommendation = `Continue test. Need ${shortfall} more impressions for reliable results.`;
   } else if (isSignificant) {
     recommendation = `Variant ${best.variantId} is the winner with ${improvement.toFixed(1)}% improvement (p=${pValue.toFixed(4)}). Consider implementing this variant.`;
   } else {
