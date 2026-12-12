@@ -54,17 +54,34 @@ const NEGATIONS = new Set([
 /**
  * Analyze sentiment of text content.
  */
+// Whitespace tokens with surrounding punctuation stripped; split(/\s+/) on
+// text with leading/trailing whitespace produced empty "words" that diluted
+// every per-word ratio.
+function tokenize(text: string): string[] {
+  return (text.toLowerCase().match(/\S+/g) ?? [])
+    .map((w) => w.replace(/[^\w]/g, ''))
+    .filter(Boolean);
+}
+
+// Whole-word match allowing common inflections. Substring matching made
+// "mission" count as sadness ("miss") and "glove" as joy ("love").
+function matchesStem(word: string, stem: string): boolean {
+  if (!word.startsWith(stem)) return false;
+  return /^(|s|es|d|ed|ing|ly)$/.test(word.slice(stem.length));
+}
+
 export function analyzeSentiment(text: string): SentimentScore {
-  const words = text.toLowerCase().split(/\s+/);
+  const words = tokenize(text);
 
   let positiveScore = 0;
   let negativeScore = 0;
   let subjectiveScore = 0;
+  let sentimentWords = 0;
   let intensifier = 1;
   let negated = false;
 
   for (let i = 0; i < words.length; i++) {
-    const word = words[i].replace(/[^\w]/g, '');
+    const word = words[i];
 
     // Check for intensifiers
     if (INTENSIFIERS.has(word)) {
@@ -83,10 +100,12 @@ export function analyzeSentiment(text: string): SentimentScore {
       const score = intensifier * (negated ? -1 : 1);
       positiveScore += score;
       subjectiveScore += 0.5;
+      sentimentWords += intensifier;
     } else if (NEGATIVE_WORDS.has(word)) {
       const score = intensifier * (negated ? -1 : 1);
       negativeScore += score;
       subjectiveScore += 0.5;
+      sentimentWords += intensifier;
     }
 
     // Reset modifiers
@@ -99,8 +118,9 @@ export function analyzeSentiment(text: string): SentimentScore {
   const polarity = (positiveScore - negativeScore) / totalWords;
   const subjectivity = Math.min(subjectiveScore / totalWords, 1);
 
-  // Confidence based on number of sentiment-bearing words
-  const sentimentWords = positiveScore + Math.abs(negativeScore);
+  // Confidence from how many sentiment-bearing words there are. Summing the
+  // signed scores let a negated positive cancel a plain one ("not great, but
+  // awesome" -> 0 confidence).
   const confidence = Math.min(sentimentWords / (totalWords * 0.2), 1);
 
   return {
@@ -114,7 +134,7 @@ export function analyzeSentiment(text: string): SentimentScore {
  * Detect emotional content in text.
  */
 export function detectEmotions(text: string): EmotionScores {
-  const words = text.toLowerCase().split(/\s+/);
+  const words = tokenize(text);
 
   const joyWords = ['happy', 'joy', 'excited', 'love', 'great', 'wonderful', 'amazing'];
   const sadWords = ['sad', 'disappointed', 'unfortunate', 'loss', 'miss'];
@@ -129,17 +149,16 @@ export function detectEmotions(text: string): EmotionScores {
   let surpriseScore = 0;
 
   for (const word of words) {
-    const cleanWord = word.replace(/[^\w]/g, '');
-
-    if (joyWords.some(w => cleanWord.includes(w))) joyScore++;
-    if (sadWords.some(w => cleanWord.includes(w))) sadScore++;
-    if (angerWords.some(w => cleanWord.includes(w))) angerScore++;
-    if (fearWords.some(w => cleanWord.includes(w))) fearScore++;
-    if (surpriseWords.some(w => cleanWord.includes(w))) surpriseScore++;
+    if (joyWords.some(w => matchesStem(word, w))) joyScore++;
+    if (sadWords.some(w => matchesStem(word, w))) sadScore++;
+    if (angerWords.some(w => matchesStem(word, w))) angerScore++;
+    if (fearWords.some(w => matchesStem(word, w))) fearScore++;
+    if (surpriseWords.some(w => matchesStem(word, w))) surpriseScore++;
   }
 
-  const total = joyScore + sadScore + angerScore + fearScore + surpriseScore || 1;
-  const neutral = Math.max(0, 1 - (total / words.length) * 5);
+  const hits = joyScore + sadScore + angerScore + fearScore + surpriseScore;
+  const total = hits || 1;
+  const neutral = words.length ? Math.max(0, 1 - (hits / words.length) * 5) : 1;
 
   return {
     joy: joyScore / total,
