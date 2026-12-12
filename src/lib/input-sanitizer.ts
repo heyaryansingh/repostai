@@ -392,9 +392,24 @@ export function sanitizeSocialContent(
     changed = true;
   }
 
-  // Remove excessive whitespace
+  // Remove control characters
+  const controlChars = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g; // \t \n \r handled as whitespace
+  if (controlChars.test(sanitized)) {
+    sanitized = sanitized.replace(controlChars, '');
+    removedPatterns.push('control characters');
+    changed = true;
+  }
+
+  // Remove excessive whitespace. Line breaks are content on social posts
+  // (LinkedIn/Instagram paragraphs, lists), so only collapse runs of spaces/tabs
+  // and cap blank lines at one instead of flattening everything to one line.
   const originalLength = sanitized.length;
-  sanitized = sanitized.replace(/\s+/g, ' ').trim();
+  sanitized = sanitized
+    .replace(/\r\n?/g, '\n')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
   if (sanitized.length !== originalLength) {
     removedPatterns.push('excessive whitespace');
     changed = true;
@@ -404,14 +419,6 @@ export function sanitizeSocialContent(
   if (sanitized.length > maxLength) {
     sanitized = sanitized.substring(0, maxLength - 3) + '...';
     warnings.push(`Content truncated to ${maxLength} characters`);
-    changed = true;
-  }
-
-  // Remove control characters
-  const controlChars = /[\x00-\x1F\x7F]/g;
-  if (controlChars.test(sanitized)) {
-    sanitized = sanitized.replace(controlChars, '');
-    removedPatterns.push('control characters');
     changed = true;
   }
 
