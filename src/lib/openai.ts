@@ -49,6 +49,10 @@ export interface RepurposeOutput {
   quotes: string[]
 }
 
+// Google retires model versions (gemini-1.5-flash is no longer offered), so the id
+// can be overridden with GEMINI_MODEL without a code change.
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite'
+
 const SYSTEM_PROMPT = `You are an expert content repurposing assistant. Your job is to take long-form content (blog posts, articles) and transform them into platform-optimized social media content.
 
 Guidelines:
@@ -69,7 +73,7 @@ Always maintain the core message and value of the original content.`
  */
 export async function repurposeContent(input: RepurposeInput): Promise<RepurposeOutput> {
   const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '')
-  const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' })
+  const model = genAI.getGenerativeModel({ model: process.env.GEMINI_MODEL || DEFAULT_MODEL })
 
   const { content, platforms, tone } = input
 
